@@ -5,12 +5,11 @@ import io
 from scraper_sirup import tarik_data_sirup, FILE_DATA
 
 st.set_page_config(
-    page_title="Dashboard SiRUP Penyedia - Sulawesi Tenggara",
-    page_icon="📊",
+    page_title="One Pro AI - Sistem Data SiRUP Sultra",
+    page_icon="🚀",
     layout="wide"
 )
 
-# Daftar resmi 18 Pemda Sultra sesuai urutan
 DAFTAR_18_PEMDA = [
     "1. Provinsi Sulawesi Tenggara",
     "2. Kabupaten Bombana",
@@ -36,7 +35,7 @@ DAFTAR_18_PEMDA = [
 @st.cache_data
 def muat_data():
     if os.path.exists(FILE_DATA):
-        return pd.read_csv(FILE_DATA, low_memory=False)
+        return pd.read_csv(FILE_DATA, compression="gzip", low_memory=False)
     return None
 
 def konversi_ke_excel(df_export):
@@ -50,7 +49,6 @@ def konversi_ke_excel(df_export):
     kolom_ada = [c for c in kolom_pilihan if c in df_export.columns]
     df_clean = df_export[kolom_ada].copy()
     
-    # Ganti nama header agar rapi saat dibuka di Excel
     rename_map = {
         "id": "Kode RUP",
         "wilayah_pemda": "Wilayah Pemda",
@@ -71,9 +69,8 @@ def konversi_ke_excel(df_export):
     df_clean.rename(columns=rename_map, inplace=True)
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        df_clean.to_excel(writer, index=False, sheet_name="Paket_Penyedia_Sultra")
-        worksheet = writer.sheets["Paket_Penyedia_Sultra"]
-        # Format kolom Pagu Anggaran dengan pemisah ribuan
+        df_clean.to_excel(writer, index=False, sheet_name="OneProAI_SiRUP_Sultra")
+        worksheet = writer.sheets["OneProAI_SiRUP_Sultra"]
         if "Pagu Anggaran (Rp)" in df_clean.columns:
             col_idx = df_clean.columns.get_loc("Pagu Anggaran (Rp)") + 1
             for row in range(2, len(df_clean) + 2):
@@ -83,33 +80,37 @@ def konversi_ke_excel(df_export):
 # ================= HEADER & TOMBOL UPDATE =================
 col_judul, col_update = st.columns([3, 1])
 with col_judul:
-    st.title("📊 Dashboard Monitoring Paket Penyedia SiRUP")
-    st.caption("Cakupan: Pemerintah Provinsi Sulawesi Tenggara, 15 Pemerintah Kabupaten, 2 Pemerintah Kota & Instansi Vertikal (Paket Penyedia Murni)")
+    st.title("🚀 One Pro AI — Sistem Data SiRUP Sultra")
+    st.caption("Platform Intelijen Pengadaan Barang/Jasa (Paket Penyedia) | Cakupan: 18 Pemda Sulawesi Tenggara & Instansi Vertikal")
 
 with col_update:
     st.write("")
     tahun_update = st.selectbox("Tahun Anggaran", ["2026", "2025"], index=0, label_visibility="collapsed")
     if st.button("🔄 Update Data Terbaru dari SiRUP", use_container_width=True, type="primary"):
-        bar = st.progress(0.0, text="Memulai penarikan data...")
-        def update_ui(persen, teks):
-            bar.progress(persen, text=teks)
-        tarik_data_sirup(tahun=tahun_update, progress_callback=update_ui)
-        st.cache_data.clear()
-        st.rerun()
+        bar = st.progress(0.0, text="Menghubungkan ke server SiRUP Inaproc...")
+        try:
+            def update_ui(persen, teks):
+                bar.progress(persen, text=teks)
+            tarik_data_sirup(tahun=tahun_update, progress_callback=update_ui)
+            st.cache_data.clear()
+            st.rerun()
+        except Exception:
+            bar.empty()
+            st.error("⚠️ Akses langsung dibatasi oleh firewall SiRUP (server cloud luar negeri). Untuk memperbarui data, jalankan 'python scraper_sirup.py' di laptop lalu upload ulang file 'data_sirup_sultra.csv' ke GitHub.")
 
 df = muat_data()
 
 if df is None or df.empty:
-    st.warning("Data lokal belum tersedia. Silakan klik tombol **'🔄 Update Data Terbaru dari SiRUP'** di pojok kanan atas untuk menarik data pertama kali.")
+    st.warning("Data database belum tersedia. Silakan jalankan `python scraper_sirup.py` di laptop Anda lalu upload file `data_sirup_sultra.csv` ke repository GitHub.")
     st.stop()
 
 waktu_terakhir = df["waktu_update"].iloc[0] if "waktu_update" in df.columns else "-"
-st.info(f"🕒 Pembaruan data terakhir: **{waktu_terakhir}** | Total database lokal: **{len(df):,} paket penyedia**")
+st.info(f"🕒 Pembaruan data terakhir: **{waktu_terakhir}** | Total database aktif: **{len(df):,} paket penyedia**")
 
 # ================= SIDEBAR FILTER =================
+st.sidebar.markdown("### 🚀 One Pro AI")
 st.sidebar.header("🔍 Filter Pencarian Paket")
 
-# 1. Filter 18 Daerah Pemda
 opsi_pemda = [p for p in DAFTAR_18_PEMDA if p in df["wilayah_pemda"].unique()]
 pilih_pemda = st.sidebar.multiselect(
     "Pilih Wilayah Pemda (18 Daerah):",
@@ -117,33 +118,27 @@ pilih_pemda = st.sidebar.multiselect(
     default=[]
 )
 
-# 2. Filter Satuan Kerja / OPD (dinamis mengikuti Pemda yang dipilih)
 df_temp = df[df["wilayah_pemda"].isin(pilih_pemda)] if pilih_pemda else df
 opsi_satker = sorted(df_temp["satuanKerja"].dropna().unique().tolist())
 pilih_satker = st.sidebar.multiselect("Satuan Kerja / OPD:", options=opsi_satker, default=[])
 
-# 3. Filter Jenis Pengadaan & Kategori Pekerjaan
 opsi_jenis = sorted(df["jenisPengadaan"].dropna().unique().tolist())
 pilih_jenis = st.sidebar.multiselect("Jenis Pengadaan:", options=opsi_jenis, default=[])
 
 opsi_sektor = sorted(df["sektor_pekerjaan"].dropna().unique().tolist())
 pilih_sektor = st.sidebar.multiselect("Kategori Item Pekerjaan:", options=opsi_sektor, default=[])
 
-# 4. Filter Metode Pemilihan
 opsi_metode = sorted(df["metode"].dropna().unique().tolist())
 pilih_metode = st.sidebar.multiselect("Metode Pemilihan:", options=opsi_metode, default=[])
 
-# 5. Filter Rentang Pagu
 st.sidebar.subheader("💰 Rentang Pagu Anggaran (Rp)")
 min_pagu = st.sidebar.number_input("Pagu Minimal (Rp):", min_value=0, value=0, step=50_000_000)
 max_pagu = st.sidebar.number_input("Pagu Maksimal (Rp - 0 = Tanpa Batas):", min_value=0, value=0, step=100_000_000)
 
-# 6. Filter PDN / UMK
 col_f1, col_f2 = st.sidebar.columns(2)
 hanya_pdn = col_f1.checkbox("Hanya PDN")
 hanya_umk = col_f2.checkbox("Hanya UMK")
 
-# 7. Kata Kunci Nama Paket
 kata_kunci = st.sidebar.text_input("🔎 Cari Kata Kunci Nama Paket:", placeholder="Contoh: Aspal, Laptop, Obat...")
 
 # ================= PROSES PENYARINGAN DATA =================
@@ -196,7 +191,7 @@ with tab_tabel:
             st.download_button(
                 label=f"📥 Export {total_paket:,} Paket ke Excel (.xlsx)",
                 data=excel_bytes,
-                file_name="Data_SiRUP_Penyedia_Sultra_Filtered.xlsx",
+                file_name="OneProAI_SiRUP_Sultra_Filtered.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True
             )
