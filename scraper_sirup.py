@@ -4,7 +4,7 @@ import time
 import math
 from datetime import datetime
 
-FILE_DATA = "data_sirup_sultra.csv"
+FILE_DATA = "data_sirup_sultra.csv.gz"
 
 def normalisasi_pemda(kldi_asli):
     """Memetakan nama instansi dari SiRUP ke 18 daftar resmi Pemda Sultra"""
